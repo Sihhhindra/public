@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Quiz Runner</title>
+</head>
+<body>
+    <h1 id="status">Starting...</h1>
+    <pre id="output"></pre>
+
+    <script>
+        async function run() {
+            const regNo = "2024CS101"; // Defaulting to the one in the prompt
+            const baseUrl = "https://devapigw.vidalhealthtpa.com/srm-quiz-task";
+            let processedEvents = new Set();
+            let participantScores = {};
+            
+            function log(msg) {
+                document.getElementById('output').innerText += msg + "\n";
+            }
+
+            try {
+                for (let i = 0; i < 10; i++) {
+                    document.getElementById('status').innerText = "Fetching poll " + i + "...";
+                    log("Fetching poll " + i);
+                    let res = await fetch(`${baseUrl}/quiz/messages?regNo=${regNo}&poll=${i}`);
+                    if (res.ok) {
+                        let data = await res.json();
+                        let events = data.events || [];
+                        for (let event of events) {
+                            let uniqueKey = event.roundId + "_" + event.participant;
+                            if (!processedEvents.has(uniqueKey)) {
+                                processedEvents.add(uniqueKey);
+                                participantScores[event.participant] = (participantScores[event.participant] || 0) + event.score;
+                            }
+                        }
+                    } else {
+                        log("Failed poll " + i + ": " + res.status);
+                    }
+                    if (i < 9) {
+                        // 5 second delay between polls
+                        await new Promise(r => setTimeout(r, 5000));
+                    }
+                }
+
+                document.getElementById('status').innerText = "Aggregating...";
+                let leaderboard = Object.keys(participantScores).map(p => ({
+                    participant: p,
+                    totalScore: participantScores[p]
+                })).sort((a, b) => b.totalScore - a.totalScore);
+
+                let payload = {
+                    regNo: regNo,
+                    leaderboard: leaderboard
+                };
+
+                log("Leaderboard Payload: " + JSON.stringify(payload, null, 2));
+
+                document.getElementById('status').innerText = "Submitting...";
+                log("Submitting POST request...");
+                
+                let submitRes = await fetch(`${baseUrl}/quiz/submit`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(payload)
+                });
+
+                let submitData = await submitRes.text();
+                log("Submit Response: " + submitData);
+                document.getElementById('status').innerText = "Done!";
+
+                let doneEl = document.createElement("div");
+                doneEl.id = "done-marker";
+                doneEl.innerText = "COMPLETED";
+                document.body.appendChild(doneEl);
+
+            } catch(e) {
+                log("Error: " + e.message);
+                document.getElementById('status').innerText = "Error!";
+                let doneEl = document.createElement("div");
+                doneEl.id = "done-marker";
+                doneEl.innerText = "ERROR";
+                document.body.appendChild(doneEl);
+            }
+        }
+
+        run();
+    </script>
+</body>
+</html>
